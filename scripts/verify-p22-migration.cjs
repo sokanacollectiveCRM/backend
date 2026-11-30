@@ -105,6 +105,44 @@ async function main() {
         "INSERT INTO public.doula_documents(document_type) VALUES('unsupported')"
       )
     );
+    const historicalDocuments = await db.query(
+      'SELECT id, document_type, file_path FROM public.doula_documents ORDER BY id'
+    );
+    const gustoMigration = readFileSync(
+      join(
+        __dirname,
+        '../src/db/migrations/20261130_doula_gusto_onboarding.sql'
+      ),
+      'utf8'
+    );
+    await db.exec(gustoMigration);
+    assert.equal(
+      (await db.query('SELECT gusto_onboarding_complete FROM public.doulas'))
+        .rows[0].gusto_onboarding_complete,
+      false
+    );
+    await db.query('UPDATE public.doulas SET gusto_onboarding_complete = true');
+    await db.exec(gustoMigration);
+    assert.deepEqual(
+      (
+        await db.query(
+          'SELECT gusto_onboarding_complete, background_check_status, profile_review_status FROM public.doulas'
+        )
+      ).rows[0],
+      {
+        gusto_onboarding_complete: true,
+        background_check_status: 'not_cleared',
+        profile_review_status: 'approved',
+      }
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          'SELECT id, document_type, file_path FROM public.doula_documents ORDER BY id'
+        )
+      ).rows,
+      historicalDocuments.rows
+    );
     console.log(
       'P-22 migration: repeat-safe, historical rows intact, four new/restored types persist without changing the separate profile review.'
     );

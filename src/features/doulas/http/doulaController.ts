@@ -47,7 +47,11 @@ import {
   sendDocumentReviewEmail,
 } from '../application/documentReviewEmail';
 import { submitDoulaProfile } from '../application/submitDoulaProfile';
-import { PROFILE_REQUIREMENTS } from '../domain/documentPolicy';
+import {
+  GUSTO_DOULA_DOCUMENT_TYPES,
+  PROFILE_REQUIREMENTS,
+  isGustoDoulaDocumentType,
+} from '../domain/documentPolicy';
 import {
   type Certification,
   normalizePhone,
@@ -576,9 +580,10 @@ export class DoulaController {
       res.json({
         success: true,
         policy: PROFILE_REQUIREMENTS,
-        visibleDocumentTypes: UPLOADABLE_DOULA_DOCUMENT_TYPES.filter(
-          (type) => hrAccess || !isSensitiveDocument(type)
-        ),
+        visibleDocumentTypes: [
+          ...UPLOADABLE_DOULA_DOCUMENT_TYPES,
+          ...GUSTO_DOULA_DOCUMENT_TYPES,
+        ].filter((type) => hrAccess || !isSensitiveDocument(type)),
         ...(hrAccess
           ? {
               backgroundCheck: await readBackgroundCheck(
@@ -853,6 +858,13 @@ export class DoulaController {
         return;
       }
 
+      if (isGustoDoulaDocumentType(document.documentType)) {
+        res
+          .status(403)
+          .json({ error: 'Payroll documents are managed through Gusto.' });
+        return;
+      }
+
       let normalizedFileName: string | undefined;
       if (typeof parsed.data.file_name === 'string') {
         const existingExtension = this.getFileExtension(document.fileName);
@@ -972,6 +984,13 @@ export class DoulaController {
         await this.documentRepository.getDocumentById(documentId);
       if (!document) {
         res.status(404).json({ error: 'Document not found' });
+        return;
+      }
+
+      if (isGustoDoulaDocumentType(document.documentType)) {
+        res
+          .status(403)
+          .json({ error: 'Payroll documents are managed through Gusto.' });
         return;
       }
 

@@ -1,7 +1,7 @@
 # P-22 implementation (DEV only)
 
-The Oct 21 decision reverses DEC-005 for W-9 and direct deposit. Background
-checks are an HR-owned status, never a new upload type.
+Sokana collects W-9 and direct deposit through Gusto. HR/payroll manages
+background check clearance separately in the CRM.
 
 ## Document definitions and views
 
@@ -41,18 +41,20 @@ Frontend:
 
 ## Requirements
 
-Required: training certificate, W-9, direct deposit, background check Cleared.
-Optional: liability insurance, Illinois Medicaid certification, CPR, HIPAA,
-miscellaneous documents. Legacy license/other records remain accepted and
-viewable; historical background-check files remain intact and are restricted to
-HR/payroll (no new background upload).
+The doula training certificate is the required upload. The profile auto-submits
+when the required profile fields are saved and the certificate is uploaded.
+Background check clearance remains a separate onboarding review gate.
+
+Optional uploads include liability insurance, Illinois Medicaid certification,
+CPR, HIPAA and miscellaneous documents. Legacy license/other records remain
+accepted and viewable; historical background-check files remain intact and are
+restricted to HR/payroll (no new background upload).
 
 Change only `PROFILE_REQUIREMENTS` in the backend domain policy. Remove an
 upload type to make it optional; add a supported type to make it required.
 `BACKGROUND_CHECK_REQUIRED` is derived from the single
-`background_check_cleared` entry. When present, Not cleared blocks both
-submission and approval. When absent, clearance does not block either action.
-Sync the generated frontend policy using:
+`background_check_cleared` entry. The doula sees the clearance status during
+setup. Sync the generated frontend policy using the following command.
 
 `node scripts/sync-document-policy.cjs /path/to/frontend`
 
@@ -79,10 +81,26 @@ admins receive no status data.
 W-9/direct deposit are filtered before URL signing, including archived rows and
 completeness details. Their signed-URL and review endpoints also enforce the
 capability. Historical background-check uploads get the same restriction.
-Existing owner access stays available. New routes do not expose these fields to
-clients or ordinary admins.
+Existing owner read access stays available. The Documents and Review steps
+display "Your W-9 and direct deposit will be set up through Gusto." Doula
+uploads, renames and deletes of these files are blocked. The existing database
+rows, type constraint and storage objects are preserved.
 
-DEV migration/provisioning command (DB operator only, never production):
+## Gusto onboarding
+
+Staff with the existing HR/payroll grant can update **Gusto onboarding
+complete** in the HR workspace. The tenant-scoped endpoint
+`PATCH /api/hr/doulas/:doulaId/gusto-onboarding` accepts
+`{ complete: boolean }`. The HR profile route reads the current value. The
+indicator is independent of profile submission, document completeness and
+background check clearance.
+
+Apply the additive migration
+`src/db/migrations/20261130_doula_gusto_onboarding.sql` on DEV before deploying
+the backend. Existing profiles start with the indicator unchecked.
+
+DB operators can apply the P-22 migration and manage HR/payroll grants on DEV
+with the following command.
 
 `npx tsx scripts/dev-env/migrate-p22.ts /path/to/isolated/dev.env [existing-dev-admin-uuid hr|payroll|revoke]`
 

@@ -1,7 +1,6 @@
 import { getPool } from '../db/cloudSqlPool';
 import { deliverProfileReviewEmails } from '../features/doulas/application/profileReviewEmail';
 import { transitionDoulaProfile } from '../features/doulas/application/submitDoulaProfile';
-import * as documentPolicy from '../features/doulas/domain/documentPolicy';
 
 jest.mock('../db/cloudSqlPool', () => ({ getPool: jest.fn() }));
 jest.mock('../features/doulas/application/profileReviewEmail', () => ({
@@ -261,7 +260,7 @@ it('keeps profile approval independent from background clearance', async () => {
     )
   ).toHaveLength(2);
 });
-it.each(['w9', 'direct_deposit_form', 'training_certificate'])(
+it.each(['training_certificate'])(
   'requires configured %s at submission but not for the separate profile decision',
   async (type) => {
     const original = query.getMockImplementation()!;
@@ -291,20 +290,17 @@ it('approves good profile information while a document remains rejected', async 
     )
   ).toBe(false);
 });
-it('follows the configured upload list when W-9 and direct deposit become optional', async () => {
-  const property = jest.replaceProperty(
-    documentPolicy,
-    'REQUIRED_DOULA_DOCUMENT_TYPES',
-    ['training_certificate']
+it('submits with a training certificate and checks rejected status only for required uploads', async () => {
+  profile.gusto_onboarding_complete = false;
+  await run('submitted');
+  expect(
+    query.mock.calls
+      .filter(([sql]) => sql.includes('document_type=$2'))
+      .map(([, args]) => args[1])
+  ).toEqual(['training_certificate']);
+  expect(query).toHaveBeenCalledWith(
+    expect.stringContaining('document_type=ANY'),
+    expect.arrayContaining([['training_certificate']])
   );
-  try {
-    await run('submitted');
-    expect(
-      query.mock.calls
-        .filter(([sql]) => sql.includes('document_type=$2'))
-        .map(([, args]) => args[1])
-    ).toEqual(['training_certificate']);
-  } finally {
-    property.restore();
-  }
+  expect(profile.profile_review_status).toBe('submitted');
 });

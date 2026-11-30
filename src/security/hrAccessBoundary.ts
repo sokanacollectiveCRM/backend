@@ -8,6 +8,8 @@ export function hrRequestAllowed(method: string, originalUrl: string): boolean {
     );
   return (
     method === 'PATCH' &&
-    /^\/api\/hr\/doulas\/[^/]+\/background-check\/?$/.test(path)
+    /^\/api\/hr\/doulas\/[^/]+\/(?:background-check|gusto-onboarding)\/?$/.test(
+      path
+    )
   );
 }
