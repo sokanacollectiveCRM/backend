@@ -274,33 +274,30 @@ async function main() {
         .rows[0].status,
       'active'
     );
+    const returningProfile = (
+      await query(
+        'SELECT profile_review_status, profile_submitted_at, profile_review_reason FROM doulas WHERE id=$1 AND tenant_id=$2',
+        [pa, a]
+      )
+    ).rows[0];
+    assert.deepEqual(returningProfile, {
+      profile_review_status: 'draft',
+      profile_submitted_at: null,
+      profile_review_reason: null,
+    });
     assert.equal(
       (
-        await query('SELECT profile_review_status FROM doulas WHERE id=$1', [
+        await query('SELECT 1 FROM doula_profile_reviews WHERE doula_id=$1', [
           pa,
         ])
-      ).rows[0].profile_review_status,
-      'submitted'
+      ).rowCount,
+      0
     );
     assert.equal(
-      (
-        await query(
-          'SELECT action,reason FROM doula_profile_reviews WHERE doula_id=$1',
-          [pa]
-        )
-      ).rows[0].action,
-      'submitted'
+      (await query('SELECT 1 FROM doula_review_emails')).rowCount,
+      0
     );
-    const notice = (
-      await query('SELECT recipient,body FROM doula_review_emails')
-    ).rows[0];
-    assert.equal(notice.recipient, email);
-    assert.match(notice.body, /look over your information and documents/);
-    assert.equal(
-      (await query('SELECT count(*)::int AS n FROM dashboard_notices')).rows[0]
-        .n,
-      1
-    );
+    assert.equal((await query('SELECT 1 FROM dashboard_notices')).rowCount, 0);
     assert.equal(await docs(), original);
     await assert.rejects(() =>
       acceptStaffInvitation({
@@ -376,7 +373,7 @@ async function main() {
       ).rows[0].status,
       'pending'
     );
-    assert.deepEqual(calls, { createAttempts: 1, deleted: 0, mail: 1 });
+    assert.deepEqual(calls, { createAttempts: 0, deleted: 0, mail: 1 });
     assert.equal(
       (
         await query(
