@@ -1,5 +1,9 @@
+import express from 'express';
+import request from 'supertest';
+
 import { getPool } from '../db/cloudSqlPool';
 import { canManageHrDocuments } from '../features/doulas/application/backgroundCheck';
+import hrRoutes from '../features/hr/http/hrRoutes';
 import { resolveTenantGate } from '../features/tenancy';
 import { identityTokenService } from '../index';
 import authMiddleware from '../middleware/authMiddleware';
@@ -94,21 +98,20 @@ it.each([
   ['GET', '/api/hr/doulas/one/documents'],
   ['GET', '/api/hr/doulas/one/documents/doc/url'],
   ['PATCH', '/api/hr/doulas/one/background-check'],
+  ['PATCH', '/api/hr/doulas/one/gusto-onboarding'],
 ])('allows only documented HR action %s %s', (method, path) =>
   expect(hrRequestAllowed(method, path)).toBe(true)
 );
 it.each(['POST', 'PUT', 'DELETE'])(
-  'blocks HR writes other than background status (%s)',
+  'blocks unsupported HR document writes (%s)',
   (method) =>
     expect(hrRequestAllowed(method, '/api/hr/doulas/one/documents')).toBe(false)
 );
 it('reads HR identity from Cloud SQL and requires a persisted sensitive-file grant', async () => {
-  const query = jest
-    .fn()
-    .mockResolvedValue({
-      rows: [{ principal_id: 'staff', email: 'hr@example.test', role: 'hr' }],
-      rowCount: 1,
-    });
+  const query = jest.fn().mockResolvedValue({
+    rows: [{ principal_id: 'staff', email: 'hr@example.test', role: 'hr' }],
+    rowCount: 1,
+  });
   (getPool as jest.Mock).mockReturnValue({ query });
   const user = await new CloudSqlIdentityUserService().findUser({
     uid: 'identity-uid',
@@ -120,4 +123,91 @@ it('reads HR identity from Cloud SQL and requires a persisted sensitive-file gra
   expect(await canManageHrDocuments(req)).toBe(true);
   query.mockResolvedValue({ rows: [], rowCount: 0 });
   expect(await canManageHrDocuments(req)).toBe(false);
+});
+
+const hrApp = express();
+hrApp.use(express.json());
+hrApp.use('/api/hr', hrRoutes);
+const gustoPath = '/api/hr/doulas/fictional-doula/gusto-onboarding';
+
+it.each([true, false])(
+  'allows HR/payroll to persist Gusto completion as %s',
+  async (complete) => {
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({ rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ complete }] });
+    (getPool as jest.Mock).mockReturnValue({ query });
+
+    await request(hrApp)
+      .patch(gustoPath)
+      .set('Authorization', 'Bearer token')
+      .send({ complete })
+      .expect(200, { complete });
+
+    expect(query).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("department IN ('hr','payroll')"),
+      ['tenant', 'staff']
+    );
+    expect(query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('WHERE tenant_id=$1::uuid AND id::text=$2'),
+      ['tenant', 'fictional-doula', complete]
+    );
+  }
+);
+
+it.each([ROLE.DOULA, ROLE.ADMIN, ROLE.HR])(
+  'blocks a %s without an HR/payroll grant',
+  async (role) => {
+    (identityTokenService.resolveSessionUser as jest.Mock).mockResolvedValue({
+      user: { id: 'fictional-user', email: 'fixture@example.test', role },
+      emailVerified: true,
+    });
+    (resolveTenantGate as jest.Mock).mockResolvedValue({
+      action: 'attach',
+      tenant: { id: 'tenant', role },
+    });
+    const query = jest.fn().mockResolvedValue({ rowCount: 0 });
+    (getPool as jest.Mock).mockReturnValue({ query });
+
+    await request(hrApp)
+      .patch(gustoPath)
+      .set('Authorization', 'Bearer token')
+      .send({ complete: true })
+      .expect(403);
+    await request(hrApp)
+      .get('/api/hr/doulas/fictional-doula')
+      .set('Authorization', 'Bearer token')
+      .expect(403);
+    expect(
+      query.mock.calls.every(([sql]) =>
+        sql.includes('FROM public.doula_hr_permissions')
+      )
+    ).toBe(true);
+  }
+);
+
+it('validates completion and returns 404 for a doula outside the requesting tenant', async () => {
+  const query = jest
+    .fn()
+    .mockImplementation(async (sql: string) =>
+      sql.includes('FROM public.doula_hr_permissions')
+        ? { rowCount: 1 }
+        : { rows: [] }
+    );
+  (getPool as jest.Mock).mockReturnValue({ query });
+
+  await request(hrApp)
+    .patch(gustoPath)
+    .set('Authorization', 'Bearer token')
+    .send({ complete: 'true' })
+    .expect(400);
+  expect(query).toHaveBeenCalledTimes(1);
+  await request(hrApp)
+    .patch(gustoPath)
+    .set('Authorization', 'Bearer token')
+    .send({ complete: true })
+    .expect(404);
 });

@@ -1,7 +1,9 @@
 import {
+  GUSTO_DOULA_DOCUMENT_TYPES,
   OPTIONAL_DOULA_DOCUMENT_TYPES,
   REQUIRED_DOULA_DOCUMENT_TYPES,
   UPLOADABLE_DOULA_DOCUMENT_TYPES,
+  isGustoDoulaDocumentType,
   isRequiredDocument,
 } from '../features/doulas/domain/documentPolicy';
 
@@ -32,6 +34,7 @@ export type UploadableDoulaDocumentType =
 
 export const ALL_DOULA_DOCUMENT_TYPES = [
   ...UPLOADABLE_DOULA_DOCUMENT_TYPES,
+  ...GUSTO_DOULA_DOCUMENT_TYPES,
   ...RETIRED_DOULA_DOCUMENT_TYPES,
 ] as const;
 
@@ -142,6 +145,9 @@ export function allowsMultipleDoulaDocuments(type: string): boolean {
 }
 
 export function doulaDocumentUploadRejection(type: string): string | null {
+  if (isGustoDoulaDocumentType(type)) {
+    return 'W-9 and direct deposit are set up through Gusto.';
+  }
   if (isRetiredDoulaDocumentType(type)) {
     return `${DOULA_DOCUMENT_META[type].label} uploads are no longer accepted.`;
   }

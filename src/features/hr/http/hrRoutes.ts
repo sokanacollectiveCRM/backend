@@ -34,7 +34,9 @@ router.get('/doulas', async (req: AuthRequest, res) => {
 router.get('/doulas/:doulaId', async (req: AuthRequest, res) => {
   try {
     const { rows } = await getPool().query(
-      `SELECT id,full_name,email,phone,address,unit_number,city,state,zip_code,bio,certifications,account_status FROM public.doulas WHERE tenant_id=$1::uuid AND id::text=$2`,
+      `SELECT id,full_name,email,phone,address,unit_number,city,state,zip_code,bio,
+       certifications,account_status,gusto_onboarding_complete
+       FROM public.doulas WHERE tenant_id=$1::uuid AND id::text=$2`,
       [req.tenant!.id, req.params.doulaId]
     );
     if (!rows[0]) {
@@ -54,5 +56,32 @@ router.get('/doulas/:doulaId/documents/:documentId/url', (req, res) =>
 );
 router.patch('/doulas/:doulaId/background-check', (req, res) =>
   doulaController.setBackgroundCheck(req, res)
+);
+router.patch(
+  '/doulas/:doulaId/gusto-onboarding',
+  async (req: AuthRequest, res) => {
+    const complete = req.body?.complete;
+    if (typeof complete !== 'boolean') {
+      res.status(400).json({ error: 'Complete must be a boolean.' });
+      return;
+    }
+    try {
+      const { rows } = await getPool().query<{ complete: boolean }>(
+        `UPDATE public.doulas SET gusto_onboarding_complete=$3
+       WHERE tenant_id=$1::uuid AND id::text=$2
+       RETURNING gusto_onboarding_complete AS complete`,
+        [req.tenant!.id, req.params.doulaId, complete]
+      );
+      if (!rows[0]) {
+        res.status(404).json({ error: 'Doula not found.' });
+        return;
+      }
+      res.json(rows[0]);
+    } catch {
+      res
+        .status(500)
+        .json({ error: 'Unable to save Gusto onboarding status.' });
+    }
+  }
 );
 export default router;

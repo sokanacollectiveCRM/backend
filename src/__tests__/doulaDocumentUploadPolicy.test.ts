@@ -79,59 +79,109 @@ describe('DoulaController.uploadDocument document types', () => {
     }
   );
 
-  it.each([
-    'illinois_medicaid_certification',
-    'miscellaneous',
-    'w9',
-    'direct_deposit_form',
-    'cpr',
-    'hipaa',
-  ])('uploads new document type %s', async (documentType) => {
-    const uploadDocument = jest.fn().mockResolvedValue({
-      filePath: `${doulaId}/${documentType}/file.pdf`,
-      fileName: 'certificate.pdf',
-      fileSize: 1024,
-      mimeType: 'application/pdf',
-    });
-    const createDocument = jest.fn().mockResolvedValue({
-      id: 'doc-1',
-      documentType,
-      fileName: 'certificate.pdf',
-      filePath: `${doulaId}/${documentType}/file.pdf`,
-      fileSize: 1024,
-      uploadedAt: new Date('2026-10-13T12:00:00.000Z'),
-      status: 'uploaded',
-    });
-    const getSignedUrl = jest
-      .fn()
-      .mockResolvedValue('https://example.test/file.pdf');
-    const getCurrentDocumentByType = jest.fn();
-    const controller = buildController({
-      repo: {
-        createDocument,
-        getSignedUrl,
-        getCurrentDocumentByType,
-        deleteDocument: jest.fn(),
-      },
-      upload: { uploadDocument, deleteDocument: jest.fn() },
-    });
-    const res = buildRes();
-
-    await controller.uploadDocument(buildReq(documentType), res);
-
-    expect(uploadDocument).toHaveBeenCalledWith(
-      expect.objectContaining({ mimetype: 'application/pdf' }),
-      doulaId,
-      documentType
-    );
-    expect(createDocument).toHaveBeenCalledWith(
-      expect.objectContaining({ documentType, doulaId })
-    );
-    expect(res.status).toHaveBeenCalledWith(201);
-    if (documentType === 'miscellaneous') {
+  it.each(['w9', 'direct_deposit_form'])(
+    'rejects doula uploads and renames to %s before writing',
+    async (documentType) => {
+      const getCurrentDocumentByType = jest.fn();
+      const uploadDocument = jest.fn();
+      const getDocumentById = jest.fn();
+      const controller = buildController({
+        repo: { getCurrentDocumentByType, getDocumentById },
+        upload: { uploadDocument },
+      });
+      const req = buildReq(documentType);
+      req.params = { documentId: 'fictional-doc' };
+      const uploadRes = buildRes();
+      await controller.uploadDocument(req, uploadRes);
+      const renameRes = buildRes();
+      await controller.renameDocument(req, renameRes);
+      for (const res of [uploadRes, renameRes]) {
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json).toHaveBeenCalledWith({
+          error: expect.stringContaining('Gusto'),
+        });
+      }
       expect(getCurrentDocumentByType).not.toHaveBeenCalled();
+      expect(uploadDocument).not.toHaveBeenCalled();
+      expect(getDocumentById).not.toHaveBeenCalled();
     }
-  });
+  );
+
+  it.each(['w9', 'direct_deposit_form'])(
+    'preserves owner file metadata and storage for existing %s documents',
+    async (documentType) => {
+      const repo = {
+        isDocumentOwner: jest.fn().mockResolvedValue(true),
+        getDocumentById: jest.fn().mockResolvedValue({ doulaId, documentType }),
+        deleteDocument: jest.fn(),
+        updateDocumentMetadata: jest.fn(),
+      };
+      const upload = { deleteDocument: jest.fn() };
+      const controller = buildController({ repo, upload });
+      const req = buildReq('training_certificate');
+      req.params = { documentId: 'fictional-doc' };
+      req.body.file_name = 'fictional.pdf';
+      const renameRes = buildRes();
+      await controller.renameDocument(req, renameRes);
+      const deleteRes = buildRes();
+      await controller.deleteDocument(req, deleteRes);
+      expect(renameRes.status).toHaveBeenCalledWith(403);
+      expect(deleteRes.status).toHaveBeenCalledWith(403);
+      expect(repo.updateDocumentMetadata).not.toHaveBeenCalled();
+      expect(repo.deleteDocument).not.toHaveBeenCalled();
+      expect(upload.deleteDocument).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['illinois_medicaid_certification', 'miscellaneous', 'cpr', 'hipaa'])(
+    'uploads new document type %s',
+    async (documentType) => {
+      const uploadDocument = jest.fn().mockResolvedValue({
+        filePath: `${doulaId}/${documentType}/file.pdf`,
+        fileName: 'certificate.pdf',
+        fileSize: 1024,
+        mimeType: 'application/pdf',
+      });
+      const createDocument = jest.fn().mockResolvedValue({
+        id: 'doc-1',
+        documentType,
+        fileName: 'certificate.pdf',
+        filePath: `${doulaId}/${documentType}/file.pdf`,
+        fileSize: 1024,
+        uploadedAt: new Date('2026-10-13T12:00:00.000Z'),
+        status: 'uploaded',
+      });
+      const getSignedUrl = jest
+        .fn()
+        .mockResolvedValue('https://example.test/file.pdf');
+      const getCurrentDocumentByType = jest.fn();
+      const controller = buildController({
+        repo: {
+          createDocument,
+          getSignedUrl,
+          getCurrentDocumentByType,
+          deleteDocument: jest.fn(),
+        },
+        upload: { uploadDocument, deleteDocument: jest.fn() },
+      });
+      const res = buildRes();
+
+      await controller.uploadDocument(buildReq(documentType), res);
+
+      expect(uploadDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ mimetype: 'application/pdf' }),
+        doulaId,
+        documentType
+      );
+      expect(createDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ documentType, doulaId })
+      );
+      expect(res.status).toHaveBeenCalledWith(201);
+      if (documentType === 'miscellaneous') {
+        expect(getCurrentDocumentByType).not.toHaveBeenCalled();
+      }
+    }
+  );
 
   it('keeps every miscellaneous upload instead of replacing the previous file', async () => {
     const uploadDocument = jest.fn().mockResolvedValue({
@@ -302,7 +352,7 @@ describe('DoulaController.uploadDocument document types', () => {
     };
     const controller = buildController({ repo, upload });
     const res = buildRes();
-    await controller.uploadDocument(buildReq('w9'), res);
+    await controller.uploadDocument(buildReq('training_certificate'), res);
     expect(res.status).toHaveBeenCalledWith(500);
     expect(repo.deleteDocument).not.toHaveBeenCalled();
     expect(upload.deleteDocument).not.toHaveBeenCalled();
@@ -363,7 +413,7 @@ describe('DoulaController.uploadDocument document types', () => {
       };
       const controller = buildController({ repo, upload });
       const res = buildRes();
-      const req = buildReq('direct_deposit_form');
+      const req = buildReq('training_certificate');
       req.user!.email = 'DOULA@example.test';
       req.tenant = { id: 'tenant-id' } as AuthRequest['tenant'];
       await controller.uploadDocument(req, res);
