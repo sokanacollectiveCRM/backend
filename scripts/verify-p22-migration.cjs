@@ -40,6 +40,28 @@ async function main() {
         .rows[0].background_check_status,
       'not_cleared'
     );
+    // The current repository reads the Round 2 document version column.
+    const round2Migration = readFileSync(
+      join(
+        __dirname,
+        '../src/db/migrations/20261203_doula_onboarding_round2.sql'
+      ),
+      'utf8'
+    );
+    await db.exec(round2Migration);
+    await db.exec(round2Migration);
+    assert.deepEqual(
+      (
+        await db.query(
+          'SELECT id, document_type, file_path FROM public.doula_documents ORDER BY id'
+        )
+      ).rows,
+      before.map(({ id, document_type, file_path }) => ({
+        id,
+        document_type,
+        file_path,
+      }))
+    );
     const poolPath = require.resolve('../src/db/cloudSqlPool.ts');
     require.cache[poolPath] = {
       id: poolPath,
@@ -60,7 +82,14 @@ async function main() {
       DoulaDocumentRepository,
     } = require('../src/repositories/doulaDocumentRepository.ts');
     const repository = new DoulaDocumentRepository(null);
-    for (const documentType of ['w9', 'direct_deposit_form', 'cpr', 'hipaa']) {
+    for (const documentType of [
+      'w9',
+      'direct_deposit_form',
+      'cpr',
+      'hipaa',
+      'siu_med_certificate',
+      'impact_approval_letter',
+    ]) {
       const result = await repository.createDocument({
         doulaId: owner,
         documentType,
@@ -95,7 +124,7 @@ async function main() {
           'SELECT count(*)::int AS count FROM public.doula_documents'
         )
       ).rows[0].count,
-      5
+      7
     );
     await assert.rejects(
       db.query("UPDATE public.doulas SET background_check_status='pending'")
@@ -144,7 +173,7 @@ async function main() {
       historicalDocuments.rows
     );
     console.log(
-      'P-22 migration: repeat-safe, historical rows intact, four new/restored types persist without changing the separate profile review.'
+      'P-22, Gusto and Round 2: historical rows and separate review status are preserved.'
     );
   } finally {
     await db.close();
