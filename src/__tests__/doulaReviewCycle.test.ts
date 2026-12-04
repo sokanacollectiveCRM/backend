@@ -21,6 +21,7 @@ beforeEach(() => {
     full_name: 'Maya Rivers',
     email: 'maya@example.com',
     phone: '5555550100',
+    date_of_birth: '1990-01-01',
     address: '1 Fictional Way',
     city: 'Chicago',
     state: 'IL',

@@ -37,6 +37,11 @@ import {
   parseHourType,
 } from '../../../utils/hourTypes';
 import {
+  getCredentialingSettings,
+  getDoulaCredentialing,
+  refreshCredentialing,
+} from '../../medicaid-credentialing/store';
+import {
   canManageHrDocuments,
   findTenantDoula,
   isSensitiveDocument,
@@ -59,6 +64,7 @@ import {
   serializeCertifications,
   validateCertifications,
 } from '../domain/profile';
+import { doulaProfileFieldsSchema, isDateOnly } from '../domain/profileFields';
 
 export class DoulaController {
   private documentRepository: DoulaDocumentRepository;
@@ -237,6 +243,18 @@ export class DoulaController {
         return;
       }
 
+      if (
+        (expires_at &&
+          (typeof expires_at !== 'string' || !isDateOnly(expires_at))) ||
+        (['liability_insurance_certificate', 'siu_med_certificate'].includes(
+          document_type
+        ) &&
+          !expires_at)
+      ) {
+        res.status(400).json({ error: 'Enter a valid expiration date.' });
+        return;
+      }
+
       // Validate file size (backend enforcement - never trust client)
       if (file.size > MAX_DOCUMENT_SIZE_BYTES) {
         res.status(400).json({
@@ -265,7 +283,7 @@ export class DoulaController {
       );
 
       // Save document record with the service-role client. Session auth is Firebase.
-      const document = await this.documentRepository.createDocument({
+      const metadata = {
         doulaId,
         documentType: document_type,
         fileName: uploadedDoc.fileName,
@@ -274,26 +292,47 @@ export class DoulaController {
         mimeType: uploadedDoc.mimeType,
         expiresAt: expires_at ? new Date(expires_at) : undefined,
         notes: notes || undefined,
-      });
-
-      if (existingDoc) {
-        const replaced = await this.documentRepository.deleteDocument(
-          existingDoc.id
-        );
-        // Storage cleanup must not turn a persisted replacement into an error.
-        await this.uploadService
-          .deleteDocument(existingDoc.filePath)
-          .catch(() => undefined);
-
-        if (replaced && existingDoc.status === 'rejected' && !adminTargetId) {
-          await sendDocumentReplacementEmails({
-            doulaId,
-            email: req.user?.email,
-            fullName:
-              `${req.user?.firstname ?? ''} ${req.user?.lastname ?? ''}`.trim(),
-            tenantId: req.tenant?.id,
-          });
+      };
+      let document;
+      try {
+        const versioned = [
+          'background_check',
+          'siu_med_certificate',
+          'impact_approval_letter',
+          'liability_insurance_certificate',
+        ].includes(document_type);
+        document = versioned
+          ? await this.documentRepository.replaceCurrentDocument(metadata)
+          : await this.documentRepository.createDocument(metadata);
+        if (!versioned && existingDoc) {
+          await this.documentRepository.deleteDocument(existingDoc.id);
+          await this.uploadService
+            .deleteDocument(existingDoc.filePath)
+            .catch(() => undefined);
         }
+      } catch (error) {
+        await this.uploadService
+          .deleteDocument(uploadedDoc.filePath)
+          .catch(() => undefined);
+        throw error;
+      }
+      if (existingDoc?.status === 'rejected' && !adminTargetId) {
+        await sendDocumentReplacementEmails({
+          doulaId,
+          email: req.user?.email,
+          fullName:
+            `${req.user?.firstname ?? ''} ${req.user?.lastname ?? ''}`.trim(),
+          tenantId: req.tenant?.id,
+        });
+      }
+      if (
+        [
+          'siu_med_certificate',
+          'impact_approval_letter',
+          'liability_insurance_certificate',
+        ].includes(document_type)
+      ) {
+        await refreshCredentialing(req.tenant?.id, doulaId, true);
       }
 
       // Generate signed URL for the response (valid for 1 hour)
@@ -999,6 +1038,7 @@ export class DoulaController {
 
       // Delete from database
       await this.documentRepository.deleteDocument(documentId);
+      await refreshCredentialing(req.tenant?.id, doulaId);
 
       res.json({
         success: true,
@@ -1828,7 +1868,23 @@ export class DoulaController {
         {} as Record<string, any>
       );
 
-      const cloudSqlUpdateData: {
+      const extra = doulaProfileFieldsSchema
+        .omit({ certifications: true })
+        .safeParse(req.body ?? {});
+      if (!extra.success)
+        throw new ValidationError(extra.error.issues[0].message);
+      if (
+        extra.data.medicaid_gender &&
+        (!req.tenant?.id ||
+          !(
+            await getCredentialingSettings(req.tenant.id)
+          ).gender_options.includes(extra.data.medicaid_gender))
+      ) {
+        throw new ValidationError(
+          'Choose a roster gender from the configured options.'
+        );
+      }
+      const cloudSqlUpdateData: typeof extra.data & {
         firstname?: string;
         lastname?: string;
         fullName?: string;
@@ -1851,7 +1907,7 @@ export class DoulaController {
         race_ethnicity_other?: string | null;
         other_demographic_details?: string | null;
         scheduling_url?: string | null;
-      } = {};
+      } = { ...extra.data };
 
       const sanitizeStringArray = (input: unknown): string[] => {
         if (!Array.isArray(input)) return [];
@@ -1974,6 +2030,7 @@ export class DoulaController {
         doulaId,
         cloudSqlUpdateData
       );
+      await refreshCredentialing(req.tenant?.id, doulaId);
       if (!updatedMember || updatedMember.role !== 'doula') {
         res.status(404).json({ error: 'Profile not found' });
         return;
@@ -2005,6 +2062,24 @@ export class DoulaController {
       res.status(500).json({
         error: error.message || 'Failed to update profile',
       });
+    }
+  }
+
+  async getMyCredentialing(req: AuthRequest, res: Response): Promise<void> {
+    if (!req.tenant?.id || !req.user?.id) {
+      res
+        .status(403)
+        .json({
+          error: 'Select an organization to access Medicaid credentialing.',
+        });
+      return;
+    }
+    try {
+      const status = await getDoulaCredentialing(req.tenant.id, req.user.id);
+      if (!status) res.status(404).json({ error: 'Doula profile not found.' });
+      else res.set('Cache-Control', 'no-store').json(status);
+    } catch {
+      res.status(500).json({ error: 'Could not load Medicaid credentialing.' });
     }
   }
 
@@ -2075,6 +2150,10 @@ export class DoulaController {
       country: member.country ?? '',
       zip_code: member.zip_code ?? '',
       certifications: serializeCertifications(member.certifications),
+      date_of_birth: member.date_of_birth ?? null,
+      npi: member.npi ?? null,
+      business_name: member.business_name ?? null,
+      first_session_completed_at: member.first_session_completed_at ?? null,
       profile_submitted_at: member.profile_submitted_at ?? null,
       profile_review_status: member.profile_review_status,
       profile_review_reason: member.profile_review_reason,

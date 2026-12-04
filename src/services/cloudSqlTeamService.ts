@@ -35,6 +35,10 @@ export interface TeamMemberDto {
   country: string | null;
   zip_code: string | null;
   certifications?: Certification[] | null;
+  date_of_birth?: string | null;
+  npi?: string | null;
+  business_name?: string | null;
+  first_session_completed_at?: string | null;
   profile_submitted_at?: string | null;
   profile_review_status?: string;
   profile_review_reason?: string | null;
@@ -71,6 +75,10 @@ interface DoulaRow {
   country?: string | null;
   zip_code?: string | null;
   certifications?: Certification[] | null;
+  date_of_birth?: string | null;
+  npi?: string | null;
+  business_name?: string | null;
+  first_session_completed_at?: string | null;
   profile_submitted_at?: string | null;
   profile_review_status?: string;
   profile_review_reason?: string | null;
@@ -162,6 +170,10 @@ function mapRow(row: DoulaRow): TeamMemberDto {
     country: defaultAddressCountry(row.country),
     zip_code: row.zip_code ?? null,
     certifications: serializeCertifications(row.certifications),
+    date_of_birth: row.date_of_birth ?? null,
+    npi: row.npi ?? null,
+    business_name: row.business_name ?? null,
+    first_session_completed_at: row.first_session_completed_at ?? null,
     profile_submitted_at: row.profile_submitted_at ?? null,
     profile_review_status:
       row.profile_review_status ??
@@ -245,10 +257,10 @@ export class CloudSqlTeamService {
         DoulaRow & { role: 'admin' | 'doula' | 'hr' }
       >(
         `
-        SELECT id, unit_number, full_name, NULL::text AS first_name, NULL::text AS last_name, email, phone, account_status, address, city, state, country, zip_code, bio, profile_picture, languages_other_than_english, scheduling_url, certifications, profile_submitted_at, profile_review_status, profile_review_reason, profile_review_version, 'doula'::text AS role, created_at, updated_at
+        SELECT id, unit_number, full_name, NULL::text AS first_name, NULL::text AS last_name, email, phone, account_status, address, city, state, country, zip_code, bio, profile_picture, languages_other_than_english, scheduling_url, certifications, date_of_birth::text, npi::text, business_name, first_session_completed_at, profile_submitted_at, profile_review_status, profile_review_reason, profile_review_version, 'doula'::text AS role, created_at, updated_at
         FROM public.doulas WHERE tenant_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM public.memberships m WHERE m.tenant_id=doulas.tenant_id AND m.principal_id=doulas.id AND m.status='inactive')
         UNION ALL
-        SELECT id, NULL::text AS unit_number, full_name, first_name, last_name, email, phone, 'approved'::text, address, city, state, country, zip_code, bio, profile_picture, NULL::text[], NULL::text, NULL::jsonb, NULL::timestamptz, 'approved'::text, NULL::text, 0::integer, COALESCE(to_jsonb(admins)->>'staff_role','admin') AS role, created_at, updated_at
+        SELECT id, NULL::text AS unit_number, full_name, first_name, last_name, email, phone, 'approved'::text, address, city, state, country, zip_code, bio, profile_picture, NULL::text[], NULL::text, NULL::jsonb, NULL::text, NULL::text, NULL::text, NULL::timestamptz, NULL::timestamptz, 'approved'::text, NULL::text, 0::integer, COALESCE(to_jsonb(admins)->>'staff_role','admin') AS role, created_at, updated_at
         FROM public.admins WHERE tenant_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM public.memberships m WHERE m.tenant_id=admins.tenant_id AND m.principal_id=admins.id AND m.status='inactive')
         ORDER BY full_name ASC
         `,
@@ -266,7 +278,7 @@ export class CloudSqlTeamService {
       if (msg.includes('public.admins') && msg.includes('does not exist')) {
         const { rows } = await pool.query<DoulaRow>(
           `
-          SELECT id, unit_number, full_name, email, phone, account_status, address, city, state, country, zip_code, bio, profile_picture, languages_other_than_english, scheduling_url, certifications, profile_submitted_at, profile_review_status, profile_review_reason, profile_review_version, created_at, updated_at
+          SELECT id, unit_number, full_name, email, phone, account_status, address, city, state, country, zip_code, bio, profile_picture, languages_other_than_english, scheduling_url, certifications, date_of_birth::text, npi::text, business_name, first_session_completed_at, profile_submitted_at, profile_review_status, profile_review_reason, profile_review_version, created_at, updated_at
           FROM public.doulas WHERE tenant_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM public.memberships m WHERE m.tenant_id=doulas.tenant_id AND m.principal_id=doulas.id AND m.status='inactive')
           ORDER BY full_name ASC
           `,
@@ -312,7 +324,7 @@ export class CloudSqlTeamService {
     const { rows } = await pool.query<DoulaRow>(
       `
       SELECT id, unit_number, full_name, email, phone, account_status, address, city, state, country, zip_code, bio, profile_picture, scheduling_url,
-             certifications, profile_submitted_at, profile_review_status, profile_review_reason, profile_review_version, gender, pronouns, race_ethnicity, languages_other_than_english, race_ethnicity_other, other_demographic_details,
+             certifications, date_of_birth::text, npi::text, business_name, first_session_completed_at, profile_submitted_at, profile_review_status, profile_review_reason, profile_review_version, gender, pronouns, race_ethnicity, languages_other_than_english, race_ethnicity_other, other_demographic_details,
              created_at, updated_at
       FROM public.doulas
       WHERE lower(email) = $1
@@ -323,12 +335,22 @@ export class CloudSqlTeamService {
     return this.withResolvedProfilePicture(rows[0] ? mapRow(rows[0]) : null);
   }
 
+  async markDoulaSessionCompleted(
+    doulaId: string,
+    tenantId?: string
+  ): Promise<void> {
+    await getPool().query(
+      'UPDATE public.doulas SET first_session_completed_at = NOW() WHERE id = $1::uuid AND first_session_completed_at IS NULL AND ($2::uuid IS NULL OR tenant_id = $2)',
+      [doulaId, tenantId ?? null]
+    );
+  }
+
   async getTeamMemberById(id: string): Promise<TeamMemberDto | null> {
     const pool = getPool();
     const { rows } = await pool.query<DoulaRow>(
       `
       SELECT id, unit_number, full_name, email, phone, account_status, address, city, state, country, zip_code, bio, profile_picture, scheduling_url,
-             certifications, profile_submitted_at, profile_review_status, profile_review_reason, profile_review_version, gender, pronouns, race_ethnicity, languages_other_than_english, race_ethnicity_other, other_demographic_details,
+             certifications, date_of_birth::text, npi::text, business_name, first_session_completed_at, profile_submitted_at, profile_review_status, profile_review_reason, profile_review_version, gender, pronouns, race_ethnicity, languages_other_than_english, race_ethnicity_other, other_demographic_details,
              created_at, updated_at
       FROM public.doulas
       WHERE id = $1::uuid
@@ -580,6 +602,10 @@ export class CloudSqlTeamService {
       zip_code?: string | null;
       account_status?: string;
       certifications?: Certification[];
+      date_of_birth?: string | null;
+      npi?: string | null;
+      business_name?: string | null;
+      medicaid_gender?: string | null;
       bio?: string | null;
       gender?: string | null;
       pronouns?: string | null;
@@ -725,10 +751,14 @@ export class CloudSqlTeamService {
           profile_picture = $18,
           unit_number = $21,
           certifications = COALESCE($20::jsonb, certifications),
+          date_of_birth = CASE WHEN $21 THEN $22::date ELSE date_of_birth END,
+          npi = CASE WHEN $23 THEN $24 ELSE npi END,
+          business_name = CASE WHEN $25 THEN $26 ELSE business_name END,
+          medicaid_gender = CASE WHEN $27 THEN $28 ELSE medicaid_gender END,
           updated_at = NOW()
       WHERE id = $19::uuid
       RETURNING id, unit_number, full_name, email, phone, account_status, address, city, state, country, zip_code, bio, profile_picture,
-               certifications, profile_submitted_at, profile_review_status, profile_review_reason, profile_review_version, gender, pronouns, race_ethnicity, languages_other_than_english, race_ethnicity_other, other_demographic_details, scheduling_url,
+               certifications, date_of_birth::text, npi::text, business_name, first_session_completed_at, profile_submitted_at, profile_review_status, profile_review_reason, profile_review_version, gender, pronouns, race_ethnicity, languages_other_than_english, race_ethnicity_other, other_demographic_details, scheduling_url,
                 created_at, updated_at
       `,
       [
@@ -766,6 +796,14 @@ export class CloudSqlTeamService {
               })
             ),
         unitNumber,
+        input.date_of_birth !== undefined,
+        input.date_of_birth ?? null,
+        input.npi !== undefined,
+        input.npi ?? null,
+        input.business_name !== undefined,
+        input.business_name ?? null,
+        input.medicaid_gender !== undefined,
+        input.medicaid_gender ?? null,
       ]
     );
     return this.withResolvedProfilePicture(rows[0] ? mapRow(rows[0]) : null);

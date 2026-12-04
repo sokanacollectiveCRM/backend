@@ -86,11 +86,13 @@ export async function transitionDoulaProfile(input: {
           'Complete your name, phone number, address, and bio before submitting.'
         );
       if (input.action === 'submitted') {
+        if (!profile.date_of_birth)
+          throw new ValidationError('Enter your birthday before submitting.');
         for (const type of REQUIRED_DOULA_DOCUMENT_TYPES) {
           const document = await client.query(
             `SELECT 1 FROM (
                SELECT status,file_path FROM public.doula_documents WHERE doula_id=$1::text
-               AND tenant_id=$3::uuid AND document_type=$2 ORDER BY uploaded_at DESC,id DESC LIMIT 1
+               AND tenant_id=$3::uuid AND document_type=$2 AND superseded_at IS NULL ORDER BY uploaded_at DESC,id DESC LIMIT 1
              ) current_document WHERE NULLIF(file_path,'') IS NOT NULL
              AND status IN ('uploaded','approved')`,
             [input.doulaId, type, input.tenantId]
@@ -105,7 +107,7 @@ export async function transitionDoulaProfile(input: {
              SELECT DISTINCT ON (document_type) status
              FROM public.doula_documents
              WHERE doula_id=$1::text AND tenant_id=$2::uuid
-               AND document_type=ANY($3::text[])
+               AND document_type=ANY($3::text[]) AND superseded_at IS NULL
              ORDER BY document_type,uploaded_at DESC,id DESC
            ) current_documents WHERE status='rejected' LIMIT 1`,
           [input.doulaId, input.tenantId, REQUIRED_DOULA_DOCUMENT_TYPES]

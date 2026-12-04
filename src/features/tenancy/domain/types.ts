@@ -1,4 +1,10 @@
-export type MembershipRole = 'admin' | 'billing' | 'doula' | 'client' | 'hr';
+export type MembershipRole =
+  | 'admin'
+  | 'billing'
+  | 'doula'
+  | 'client'
+  | 'hr'
+  | 'medicaid_coordinator';
 
 export type MembershipStatus = 'active' | 'inactive';
 

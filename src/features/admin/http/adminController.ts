@@ -3,6 +3,7 @@ import { Response } from 'express';
 
 import { logger } from '../../../common/utils/logger';
 import { EmailController } from '../../../controllers/emailController';
+import { ConflictError, ValidationError } from '../../../domains/errors';
 import { ClientRepository } from '../../../repositories/interface/clientRepository';
 import { UserRepository } from '../../../repositories/interface/userRepository';
 import { CloudSqlDoulaAssignmentService } from '../../../services/cloudSqlDoulaAssignmentService';
@@ -10,6 +11,8 @@ import { CloudSqlTeamService } from '../../../services/cloudSqlTeamService';
 import { AuthRequest } from '../../../types';
 import { ACCOUNT_STATUS, CLIENT_STATUS, ROLE } from '../../../types';
 import { matchDoulaForAdmin } from '../../matching';
+import { matchingCredentials } from '../../medicaid-credentialing/store';
+import { createStaffInvitation } from '../../team/application/staffInvitationService';
 
 export class AdminController {
   private emailController: EmailController;
@@ -127,6 +130,32 @@ export class AdminController {
   async matchDoulaWithClient(req: AuthRequest, res: Response): Promise<void> {
     try {
       const { clientId, doulaId, notes, role, services } = req.body;
+      if (
+        req.tenant?.id &&
+        typeof clientId === 'string' &&
+        typeof doulaId === 'string'
+      ) {
+        const eligibility = await matchingCredentials(
+          req.tenant.id,
+          clientId,
+          doulaId
+        );
+        if (eligibility !== null) {
+          if (eligibility.length === 0) {
+            res
+              .status(404)
+              .json({ error: 'Doula not found in this organization.' });
+            return;
+          }
+          if (eligibility[0].reasons.length) {
+            res.status(422).json({
+              error: 'Medicaid matching requirements are incomplete.',
+              reasons: eligibility[0].reasons,
+            });
+            return;
+          }
+        }
+      }
       const outcome = await matchDoulaForAdmin(
         {
           findClient: (id) => this.clientRepository.findById(id),

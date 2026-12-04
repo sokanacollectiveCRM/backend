@@ -33,6 +33,7 @@ import { getFirebaseAuth } from '../../../services/identityPlatform/firebaseAdmi
 import { IdentityPlatformTokenService } from '../../../services/identityPlatform/identityPlatformTokenService';
 import { AuthRequest, LoginBody, ROLE, SignupBody } from '../../../types';
 import { AuthUseCase } from '../../../usecase/authUseCase.js';
+import { runWithTenant } from '../../tenancy';
 import { sendPasswordResetEmailIfAccountExists } from '../application/passwordResetEmail';
 
 export class AuthController {
@@ -381,6 +382,33 @@ export class AuthController {
       try {
         const claims =
           await this.identityTokenService.verifySessionOrIdToken(token);
+        try {
+          const { user, firebaseUid } =
+            await this.identityTokenService.resolveSessionUser(token);
+          if (user.role === 'doula') {
+            const gate = await resolveTenantGate({
+              userId: firebaseUid,
+              email: user.email,
+              requestedTenant: req.header(TENANT_HEADER)?.trim() || null,
+              currentRole: user.role,
+            });
+            if ('tenant' in gate && gate.tenant?.role === 'doula') {
+              await runWithTenant(gate.tenant.id, () =>
+                this.cloudSqlTeamService.markDoulaSessionCompleted(
+                  user.id,
+                  gate.tenant.id
+                )
+              );
+            } else if (gate.action === 'continue' && !isTenancyEnforced()) {
+              await this.cloudSqlTeamService.markDoulaSessionCompleted(user.id);
+            }
+          }
+        } catch {
+          logger.warn(
+            { context: 'AuthController.logout' },
+            'Could not update doula session progress'
+          );
+        }
         await getFirebaseAuth().revokeRefreshTokens(claims.uid);
       } catch (revokeError) {
         logger.warn(

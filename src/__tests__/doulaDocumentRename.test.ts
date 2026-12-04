@@ -219,7 +219,7 @@ describe('DoulaController.renameDocument', () => {
     });
   });
 
-  it('returns 400 when changing a document to a retired type', async () => {
+  it('requires a new file for a background check', async () => {
     const updateDocumentMetadata = jest.fn();
     const controller = buildController({
       getDocumentById: jest.fn(),
@@ -236,7 +236,7 @@ describe('DoulaController.renameDocument', () => {
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith({
-      error: expect.stringMatching(/no longer accepted/i),
+      error: expect.stringMatching(/upload a new file/i),
     });
     expect(updateDocumentMetadata).not.toHaveBeenCalled();
   });

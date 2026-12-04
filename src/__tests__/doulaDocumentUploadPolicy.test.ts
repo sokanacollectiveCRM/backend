@@ -60,24 +60,33 @@ describe('DoulaController.uploadDocument document types', () => {
     } as unknown as AuthRequest;
   }
 
-  it.each(['background_check'])(
-    'returns 400 when uploading retired type %s',
-    async (documentType) => {
-      const uploadDocument = jest.fn();
-      const controller = buildController({
-        upload: { uploadDocument },
+  it('accepts a background check file separately from HR clearance', async () => {
+    const uploadDocument = jest
+      .fn()
+      .mockResolvedValue({
+        filePath: 'test/file.pdf',
+        fileName: 'fictional.pdf',
       });
-      const res = buildRes();
-
-      await controller.uploadDocument(buildReq(documentType), res);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(res.json).toHaveBeenCalledWith({
-        error: expect.stringMatching(/no longer accepted/i),
+    const replaceCurrentDocument = jest
+      .fn()
+      .mockResolvedValue({
+        filePath: 'test/file.pdf',
+        documentType: 'background_check',
       });
-      expect(uploadDocument).not.toHaveBeenCalled();
-    }
-  );
+    const res = buildRes();
+    await buildController({
+      repo: {
+        getCurrentDocumentByType: jest.fn(),
+        replaceCurrentDocument,
+        getSignedUrl: jest.fn(),
+      },
+      upload: { uploadDocument },
+    }).uploadDocument(buildReq('background_check'), res);
+    expect(replaceCurrentDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ documentType: 'background_check' })
+    );
+    expect(res.status).toHaveBeenCalledWith(201);
+  });
 
   it.each(['w9', 'direct_deposit_form'])(
     'rejects doula uploads and renames to %s before writing',

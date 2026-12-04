@@ -7,7 +7,13 @@ import { getPool } from '../db/cloudSqlPool';
 import { ROLE } from '../types';
 import { normalizeRole } from './authorizationPolicies';
 
-export type AppRole = 'admin' | 'doula' | 'billing' | 'client' | 'hr';
+export type AppRole =
+  | 'admin'
+  | 'doula'
+  | 'billing'
+  | 'client'
+  | 'hr'
+  | 'medicaid_coordinator';
 
 export type CloudSqlRoleHint = 'admin' | 'doula' | 'client' | 'hr' | null;
 
@@ -18,7 +24,13 @@ export interface AuthoritativeRoleLookup {
   ): Promise<CloudSqlRoleHint>;
 }
 
-const STAFF_ROLES = new Set<AppRole>(['admin', 'doula', 'billing', 'hr']);
+const STAFF_ROLES = new Set<AppRole>([
+  'admin',
+  'doula',
+  'billing',
+  'hr',
+  'medicaid_coordinator',
+]);
 
 /** Cloud SQL staff/client ids are UUIDs; Identity Platform UIDs often are not. */
 const UUID_RE =
@@ -36,6 +48,7 @@ export function normalizeAppManagedRole(role: unknown): AppRole | null {
   const normalized = normalizeRole(role);
   if (
     normalized === 'hr' ||
+    normalized === 'medicaid_coordinator' ||
     normalized === 'admin' ||
     normalized === 'doula' ||
     normalized === 'billing' ||
@@ -192,6 +205,8 @@ export function toRoleEnum(role: AppRole): ROLE {
       return ROLE.ADMIN;
     case 'doula':
       return ROLE.DOULA;
+    case 'medicaid_coordinator':
+      return ROLE.MEDICAID_COORDINATOR;
     case 'billing':
       return ROLE.BILLING;
     default:

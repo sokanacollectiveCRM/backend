@@ -62,6 +62,7 @@ import { mergePortalEligibilityFields } from '../../../utils/portalEligibilityRe
 import { ApiResponse } from '../../../utils/responseBuilder';
 import { canAccessSensitive } from '../../../utils/sensitiveAccess';
 import { assignDoulaOnClient } from '../../matching';
+import { matchingCredentials } from '../../medicaid-credentialing/store';
 
 export class ClientController {
   private static readonly BIRTH_OUTCOMES_DELIVERY_TYPES = new Set([
@@ -3022,6 +3023,32 @@ export class ClientController {
     try {
       const { id: clientId } = req.params;
       const { doulaId, role, services } = req.body;
+      if (
+        req.tenant?.id &&
+        typeof clientId === 'string' &&
+        typeof doulaId === 'string'
+      ) {
+        const eligibility = await matchingCredentials(
+          req.tenant.id,
+          clientId,
+          doulaId
+        );
+        if (eligibility !== null) {
+          if (eligibility.length === 0) {
+            res
+              .status(404)
+              .json({ error: 'Doula not found in this organization.' });
+            return;
+          }
+          if (eligibility[0].reasons.length) {
+            res.status(422).json({
+              error: 'Medicaid matching requirements are incomplete.',
+              reasons: eligibility[0].reasons,
+            });
+            return;
+          }
+        }
+      }
       const outcome = await assignDoulaOnClient(
         {
           assignmentExists: (id, doula) =>

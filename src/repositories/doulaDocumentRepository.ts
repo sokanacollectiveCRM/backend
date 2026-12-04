@@ -1,6 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 
-import { queryCloudSql } from '../db/cloudSqlPool';
+import { getPool, queryCloudSql } from '../db/cloudSqlPool';
 import {
   GCS_PREFIX,
   getSignedReadUrl,
@@ -63,7 +63,42 @@ export class DoulaDocumentRepository {
   }
 
   async createDocument(data: CreateDoulaDocumentData): Promise<DoulaDocument> {
-    const { rows } = await queryCloudSql<DoulaDocumentRow>(
+    const rows = await this.insertDocument(data, queryCloudSql);
+    return this.mapToDocument(rows[0]);
+  }
+
+  async replaceCurrentDocument(
+    data: CreateDoulaDocumentData
+  ): Promise<DoulaDocument> {
+    const db = await getPool().connect();
+    try {
+      await db.query('BEGIN');
+      const owner = await db.query(
+        'SELECT id FROM public.doulas WHERE id::text = $1 FOR UPDATE',
+        [data.doulaId]
+      );
+      if (!owner.rowCount) throw new Error('Doula profile not found');
+      await db.query(
+        `UPDATE public.doula_documents SET superseded_at = clock_timestamp()
+         WHERE doula_id = $1 AND document_type = $2 AND superseded_at IS NULL`,
+        [data.doulaId, data.documentType]
+      );
+      const rows = await this.insertDocument(data, db.query.bind(db));
+      await db.query('COMMIT');
+      return this.mapToDocument(rows[0]);
+    } catch (error) {
+      await db.query('ROLLBACK');
+      throw error;
+    } finally {
+      db.release();
+    }
+  }
+
+  private async insertDocument(
+    data: CreateDoulaDocumentData,
+    query: typeof queryCloudSql
+  ) {
+    const { rows } = await query<DoulaDocumentRow>(
       `
       INSERT INTO public.doula_documents (
         doula_id,
@@ -97,7 +132,7 @@ export class DoulaDocumentRepository {
       throw new Error('Failed to create document: no row returned');
     }
 
-    return this.mapToDocument(rows[0]);
+    return rows;
   }
 
   async getSignedUrl(
@@ -120,8 +155,8 @@ export class DoulaDocumentRepository {
       `
       SELECT *
       FROM public.doula_documents
-      WHERE doula_id = $1
-      ORDER BY uploaded_at DESC
+      WHERE doula_id = $1 AND superseded_at IS NULL
+      ORDER BY uploaded_at DESC, id DESC
       `,
       [doulaId]
     );
@@ -133,7 +168,7 @@ export class DoulaDocumentRepository {
       `
       SELECT *
       FROM public.doula_documents
-      WHERE id = $1::uuid
+      WHERE id = $1::uuid AND superseded_at IS NULL
       LIMIT 1
       `,
       [documentId]

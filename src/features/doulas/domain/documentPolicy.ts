@@ -1,6 +1,9 @@
 // Canonical P-22 configuration. Generate the frontend copy with scripts/sync-document-policy.cjs.
 export const UPLOADABLE_DOULA_DOCUMENT_TYPES = [
   'training_certificate',
+  'background_check',
+  'siu_med_certificate',
+  'impact_approval_letter',
   'liability_insurance_certificate',
   'illinois_medicaid_certification',
   'cpr',

@@ -3,7 +3,6 @@
  * Reads env vars; fails fast on first use if required vars are missing.
  * Supabase is used only for auth; all client data comes from this pool.
  */
-
 import { Pool } from 'pg';
 
 const REQUIRED = [
@@ -16,11 +15,13 @@ const REQUIRED = [
 function getRequiredEnv(name: string): string {
   const v = process.env[name];
   if (v === undefined || String(v).trim() === '') {
-    const missing = REQUIRED.filter((key) => !process.env[key] || String(process.env[key]).trim() === '');
+    const missing = REQUIRED.filter(
+      (key) => !process.env[key] || String(process.env[key]).trim() === ''
+    );
     throw new Error(
       `Missing required Cloud SQL env: ${missing.join(', ')}. ` +
         'Set CLOUD_SQL_HOST, CLOUD_SQL_PORT (optional, default 5432), CLOUD_SQL_DATABASE, CLOUD_SQL_USER, CLOUD_SQL_PASSWORD. ' +
-        'For local dev with Cloud SQL Proxy: CLOUD_SQL_HOST=127.0.0.1 CLOUD_SQL_PORT=5433 CLOUD_SQL_DATABASE=sokana_private.'
+        'For local dev with Cloud SQL Proxy: CLOUD_SQL_HOST=127.0.0.1 CLOUD_SQL_PORT=5434 CLOUD_SQL_DATABASE=sokana_private_dev.'
     );
   }
   return String(v).trim();
@@ -49,7 +50,9 @@ const isTransientPoolError = (error: unknown): boolean => {
     return true;
   }
 
-  const message = String((error as { message?: string }).message || '').toLowerCase();
+  const message = String(
+    (error as { message?: string }).message || ''
+  ).toLowerCase();
   return (
     message.includes('connection terminated unexpectedly') ||
     message.includes('connection reset') ||
@@ -76,15 +79,17 @@ export function getPool(): Pool {
   // NODE_ENV=production alone must not override an explicit disable (Cloud Run socket path).
   const usingUnixSocket = host.startsWith('/');
   const sslDisabled =
-    sslMode === 'disable' || sslMode === 'false' || sslMode === 'off' || usingUnixSocket;
-  const ssl =
-    sslDisabled
-      ? false
-      : sslMode === 'require' ||
-          sslMode === 'verify-full' ||
-          process.env.NODE_ENV === 'production'
-        ? { rejectUnauthorized: sslMode === 'verify-full' }
-        : false;
+    sslMode === 'disable' ||
+    sslMode === 'false' ||
+    sslMode === 'off' ||
+    usingUnixSocket;
+  const ssl = sslDisabled
+    ? false
+    : sslMode === 'require' ||
+        sslMode === 'verify-full' ||
+        process.env.NODE_ENV === 'production'
+      ? { rejectUnauthorized: sslMode === 'verify-full' }
+      : false;
 
   pool = new Pool({
     host,
@@ -94,7 +99,10 @@ export function getPool(): Pool {
     password,
     ssl: ssl as boolean | object,
     keepAlive: true,
-    idleTimeoutMillis: parseInt(process.env.CLOUD_SQL_IDLE_TIMEOUT_MS || '30000', 10),
+    idleTimeoutMillis: parseInt(
+      process.env.CLOUD_SQL_IDLE_TIMEOUT_MS || '30000',
+      10
+    ),
     connectionTimeoutMillis: parseInt(
       process.env.CLOUD_SQL_CONNECT_TIMEOUT_MS || '10000',
       10

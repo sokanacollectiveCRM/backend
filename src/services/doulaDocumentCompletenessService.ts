@@ -58,7 +58,7 @@ export class DoulaDocumentCompletenessService {
         rejectionReason: doc?.rejectionReason,
       });
 
-      if (status === 'missing') {
+      if (status === 'missing' || status === 'rejected') {
         missingTypes.push(type);
       }
     }

@@ -57,6 +57,7 @@ function asRole(value: string): MembershipRole {
     value === 'hr' ||
     value === 'admin' ||
     value === 'billing' ||
+    value === 'medicaid_coordinator' ||
     value === 'doula' ||
     value === 'client'
   ) {

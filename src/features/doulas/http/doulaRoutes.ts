@@ -172,6 +172,13 @@ doulaRoutes.put(
   (req, res) => doulaController.updateMyProfile(req, res)
 );
 
+doulaRoutes.get(
+  '/profile/credentialing',
+  authMiddleware,
+  (req, res, next) => authorizeRoles(req, res, next, ['doula']),
+  (req, res) => doulaController.getMyCredentialing(req, res)
+);
+
 doulaRoutes.post(
   '/profile/picture',
   authMiddleware,

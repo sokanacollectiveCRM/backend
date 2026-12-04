@@ -302,20 +302,25 @@ export class DoulaAvailabilityService {
           id, doula_id, start_at, end_at, availability_status, reason, created_at, updated_at
         FROM public.doula_availability
         WHERE doula_id = ANY($1::uuid[])
-          AND availability_status = 'unavailable'
           AND start_at <= $2::timestamptz
           AND end_at > $2::timestamptz
-        ORDER BY doula_id, start_at ASC, created_at ASC
+        ORDER BY doula_id, (availability_status = 'unavailable') DESC, start_at ASC, created_at ASC
         `,
         [doulaIds, at.toISOString()]
       );
 
       for (const row of rows) {
         summaries.set(row.doula_id, {
-          status: 'unavailable',
+          status: row.availability_status,
           reason: row.reason,
-          startAt: toIso(row.start_at),
-          endAt: toIso(row.end_at),
+          startAt:
+            row.availability_status === 'unavailable'
+              ? toIso(row.start_at)
+              : null,
+          endAt:
+            row.availability_status === 'unavailable'
+              ? toIso(row.end_at)
+              : null,
         });
       }
 

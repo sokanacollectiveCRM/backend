@@ -18,6 +18,10 @@ import {
 } from './config/env';
 import hrRoutes from './features/hr/http/hrRoutes';
 import {
+  credentialingCronRoutes,
+  credentialingRoutes,
+} from './features/medicaid-credentialing/routes';
+import {
   createNotificationRoutes,
   createNotificationTickRouter,
 } from './features/notifications/http/routes';
@@ -133,6 +137,7 @@ app.post(
 );
 app.use('/auth', asMiddleware(authRoutes));
 app.use('/internal/cron', createNotificationTickRouter());
+app.use('/internal/cron', credentialingCronRoutes);
 app.use('/api/notifications', createNotificationRoutes());
 if (nativeContracts.enabled) {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -160,6 +165,7 @@ app.use('/api', asMiddleware(doulasRoutes));
 app.use('/api/hr', asMiddleware(hrRoutes));
 app.use('/api/admin', asMiddleware(adminRoutes));
 app.use('/api/doulas', asMiddleware(doulaRoutes));
+app.use('/api/medicaid-credentialing', credentialingRoutes);
 app.use('/email', asMiddleware(emailRoutes));
 app.use('/requestService', asMiddleware(requestRouter));
 app.use(

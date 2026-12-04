@@ -346,6 +346,7 @@ export enum ROLE {
   DOULA = 'doula',
   CLIENT = 'client',
   BILLING = 'billing',
+  MEDICAID_COORDINATOR = 'medicaid_coordinator',
 }
 
 export type PortalStatus = 'not_invited' | 'invited' | 'active' | 'disabled';

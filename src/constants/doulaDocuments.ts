@@ -24,7 +24,7 @@ export type RequiredDoulaDocumentType =
 export type OptionalDoulaDocumentType =
   (typeof OPTIONAL_DOULA_DOCUMENT_TYPES)[number];
 
-export const RETIRED_DOULA_DOCUMENT_TYPES = ['background_check'] as const;
+export const RETIRED_DOULA_DOCUMENT_TYPES = [] as const;
 
 export type RetiredDoulaDocumentType =
   (typeof RETIRED_DOULA_DOCUMENT_TYPES)[number];
@@ -52,6 +52,8 @@ const DOCUMENT_META: Record<
   DoulaDocumentType,
   Omit<DoulaDocumentMeta, 'required'>
 > = {
+  siu_med_certificate: { label: 'SIU Med certificate' },
+  impact_approval_letter: { label: 'IMPACT approval letter' },
   cpr: { label: 'CPR' },
   hipaa: { label: 'HIPAA' },
   training_certificate: {
@@ -59,7 +61,7 @@ const DOCUMENT_META: Record<
   },
   liability_insurance_certificate: {
     label: 'Liability insurance',
-    helperText: 'Required for Medicaid clients',
+    helperText: 'Collected for Medicaid rosters. Matching rules are pending.',
   },
   illinois_medicaid_certification: {
     label: 'Illinois Medicaid certification',
@@ -76,7 +78,6 @@ const DOCUMENT_META: Record<
   },
   background_check: {
     label: 'Background check',
-    retired: true,
   },
   w9: {
     label: 'W-9',
@@ -121,9 +122,7 @@ export function isRequiredDocumentType(
 export function isRetiredDoulaDocumentType(
   type: string
 ): type is RetiredDoulaDocumentType {
-  return RETIRED_DOULA_DOCUMENT_TYPES.includes(
-    type as RetiredDoulaDocumentType
-  );
+  return (RETIRED_DOULA_DOCUMENT_TYPES as readonly string[]).includes(type);
 }
 
 export function isUploadableDoulaDocumentType(
@@ -147,9 +146,6 @@ export function allowsMultipleDoulaDocuments(type: string): boolean {
 export function doulaDocumentUploadRejection(type: string): string | null {
   if (isGustoDoulaDocumentType(type)) {
     return 'W-9 and direct deposit are set up through Gusto.';
-  }
-  if (isRetiredDoulaDocumentType(type)) {
-    return `${DOULA_DOCUMENT_META[type].label} uploads are no longer accepted.`;
   }
   if (!isUploadableDoulaDocumentType(type)) {
     return `Invalid document_type. Must be one of: ${UPLOADABLE_DOULA_DOCUMENT_TYPES.join(', ')}`;
