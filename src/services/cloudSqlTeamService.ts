@@ -751,10 +751,10 @@ export class CloudSqlTeamService {
           profile_picture = $18,
           unit_number = $21,
           certifications = COALESCE($20::jsonb, certifications),
-          date_of_birth = CASE WHEN $21 THEN $22::date ELSE date_of_birth END,
-          npi = CASE WHEN $23 THEN $24 ELSE npi END,
-          business_name = CASE WHEN $25 THEN $26 ELSE business_name END,
-          medicaid_gender = CASE WHEN $27 THEN $28 ELSE medicaid_gender END,
+          date_of_birth = CASE WHEN $22 THEN $23::date ELSE date_of_birth END,
+          npi = CASE WHEN $24 THEN $25 ELSE npi END,
+          business_name = CASE WHEN $26 THEN $27 ELSE business_name END,
+          medicaid_gender = CASE WHEN $28 THEN $29 ELSE medicaid_gender END,
           updated_at = NOW()
       WHERE id = $19::uuid
       RETURNING id, unit_number, full_name, email, phone, account_status, address, city, state, country, zip_code, bio, profile_picture,
