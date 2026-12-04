@@ -294,6 +294,7 @@ export class DoulaController {
         notes: notes || undefined,
       };
       let document;
+      let replaced = false;
       try {
         const versioned = [
           'background_check',
@@ -304,8 +305,11 @@ export class DoulaController {
         document = versioned
           ? await this.documentRepository.replaceCurrentDocument(metadata)
           : await this.documentRepository.createDocument(metadata);
+        replaced = versioned && Boolean(existingDoc);
         if (!versioned && existingDoc) {
-          await this.documentRepository.deleteDocument(existingDoc.id);
+          replaced = await this.documentRepository.deleteDocument(
+            existingDoc.id
+          );
           await this.uploadService
             .deleteDocument(existingDoc.filePath)
             .catch(() => undefined);
@@ -316,7 +320,7 @@ export class DoulaController {
           .catch(() => undefined);
         throw error;
       }
-      if (existingDoc?.status === 'rejected' && !adminTargetId) {
+      if (replaced && existingDoc?.status === 'rejected' && !adminTargetId) {
         await sendDocumentReplacementEmails({
           doulaId,
           email: req.user?.email,
@@ -836,6 +840,21 @@ export class DoulaController {
       }
 
       if (typeof req.body?.document_type === 'string') {
+        if (
+          [
+            'background_check',
+            'siu_med_certificate',
+            'impact_approval_letter',
+            'liability_insurance_certificate',
+          ].includes(req.body.document_type)
+        ) {
+          res
+            .status(400)
+            .json({
+              error: 'Upload a new file to change to this document type.',
+            });
+          return;
+        }
         const typeRejection = doulaDocumentUploadRejection(
           req.body.document_type
         );
@@ -2067,11 +2086,9 @@ export class DoulaController {
 
   async getMyCredentialing(req: AuthRequest, res: Response): Promise<void> {
     if (!req.tenant?.id || !req.user?.id) {
-      res
-        .status(403)
-        .json({
-          error: 'Select an organization to access Medicaid credentialing.',
-        });
+      res.status(403).json({
+        error: 'Select an organization to access Medicaid credentialing.',
+      });
       return;
     }
     try {
