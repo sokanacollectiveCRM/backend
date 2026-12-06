@@ -125,11 +125,6 @@ export function assessCredentials(
   if (profile.full_name.trim().split(/\s+/).length < 2)
     rosterReasons.push('Missing first or last name');
   if (!profile.date_of_birth) rosterReasons.push('Missing birthday');
-  if (
-    !profile.medicaid_gender ||
-    !settings.gender_options.includes(profile.medicaid_gender)
-  )
-    rosterReasons.push('Missing roster gender');
   const expiredCertifications = (profile.certifications ?? []).filter(
     (item) =>
       !item.no_expiration &&

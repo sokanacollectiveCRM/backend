@@ -72,7 +72,6 @@ describe('Medicaid credentialing', () => {
     [{}, [siu], 'IMPACT approval letter not on file'],
     [{ npi: null }, [siu, impact], 'Missing NPI'],
     [{ date_of_birth: null }, [siu, impact], 'Missing birthday'],
-    [{ medicaid_gender: null }, [siu, impact], 'Missing roster gender'],
     [
       {},
       [{ ...siu, expires_at: today }, impact],
@@ -96,6 +95,17 @@ describe('Medicaid credentialing', () => {
       expect(result.reasons).toContain(reason);
     }
   );
+
+  it('allows readiness and matching with no roster gender', () => {
+    expect(
+      assessCredentials(
+        { ...profile, medicaid_gender: null },
+        [siu, impact],
+        settings,
+        today
+      )
+    ).toMatchObject({ medicaid_ready: true, reasons: [], matchingReasons: [] });
+  });
 
   it('matches without insurance by default and enforces it when configured', () => {
     expect(
