@@ -41,7 +41,8 @@ export const OPTIONAL_DOULA_DOCUMENT_TYPES =
 // Legacy license/other remain accepted and visible when present; new miscellaneous uploads use miscellaneous.
 export const PORTAL_DOULA_DOCUMENT_TYPES =
   UPLOADABLE_DOULA_DOCUMENT_TYPES.filter(
-    (type) => type !== 'license' && type !== 'other'
+    (type) =>
+      type !== 'license' && type !== 'other' && type !== 'background_check'
   );
 export function isRequiredDocument(type: string): boolean {
   return (REQUIRED_DOULA_DOCUMENT_TYPES as readonly string[]).includes(type);

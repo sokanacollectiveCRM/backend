@@ -60,32 +60,21 @@ describe('DoulaController.uploadDocument document types', () => {
     } as unknown as AuthRequest;
   }
 
-  it('accepts a background check file separately from HR clearance', async () => {
-    const uploadDocument = jest
-      .fn()
-      .mockResolvedValue({
-        filePath: 'test/file.pdf',
-        fileName: 'fictional.pdf',
-      });
-    const replaceCurrentDocument = jest
-      .fn()
-      .mockResolvedValue({
-        filePath: 'test/file.pdf',
-        documentType: 'background_check',
-      });
+  it('rejects new background check uploads before writing', async () => {
+    const uploadDocument = jest.fn();
+    const replaceCurrentDocument = jest.fn();
     const res = buildRes();
     await buildController({
-      repo: {
-        getCurrentDocumentByType: jest.fn(),
-        replaceCurrentDocument,
-        getSignedUrl: jest.fn(),
-      },
+      repo: { replaceCurrentDocument },
       upload: { uploadDocument },
     }).uploadDocument(buildReq('background_check'), res);
-    expect(replaceCurrentDocument).toHaveBeenCalledWith(
-      expect.objectContaining({ documentType: 'background_check' })
-    );
-    expect(res.status).toHaveBeenCalledWith(201);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      error: 'HR/payroll records the background check outcome.',
+    });
+    expect(uploadDocument).not.toHaveBeenCalled();
+    expect(replaceCurrentDocument).not.toHaveBeenCalled();
   });
 
   it.each(['w9', 'direct_deposit_form'])(

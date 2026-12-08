@@ -144,6 +144,9 @@ export function allowsMultipleDoulaDocuments(type: string): boolean {
 }
 
 export function doulaDocumentUploadRejection(type: string): string | null {
+  if (type === 'background_check') {
+    return 'HR/payroll records the background check outcome.';
+  }
   if (isGustoDoulaDocumentType(type)) {
     return 'W-9 and direct deposit are set up through Gusto.';
   }

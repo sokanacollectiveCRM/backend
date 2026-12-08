@@ -57,9 +57,14 @@ it('denies generic admins and tenant-less requests', async () => {
   expect(res.status).toHaveBeenCalledWith(403);
   expect(query.mock.calls.every(([sql]) => !sql.includes('UPDATE'))).toBe(true);
 });
-it.each(['hr', 'payroll'])(
+it.each([
+  ['hr', 'cleared'],
+  ['payroll', 'cleared'],
+  ['hr', 'rejected'],
+  ['payroll', 'rejected'],
+])(
   'allows a persisted %s grant and records actor/date with a status event',
-  async (department) => {
+  async (department, status) => {
     query.mockImplementation(async (sql: string, args: string[]) => {
       if (sql.includes('doula_hr_permissions')) {
         expect(sql).toContain("p.department IN ('hr','payroll')");
@@ -70,7 +75,7 @@ it.each(['hr', 'payroll'])(
         expect(args).toEqual([
           'fictional-doula',
           'fictional-tenant',
-          'cleared',
+          status,
           'fictional-actor',
         ]);
         expect(sql).toContain('background_check_set_at=now()');
@@ -80,7 +85,7 @@ it.each(['hr', 'payroll'])(
         return {
           rows: [
             {
-              status: 'cleared',
+              status,
               setAt: '2026-10-26T12:00:00Z',
               setBy: 'fictional-actor',
             },
@@ -91,12 +96,14 @@ it.each(['hr', 'payroll'])(
       return { rowCount: 1, rows: [{ id: 'fictional-doula' }] };
     });
     const res = response();
-    await controller().setBackgroundCheck(req(), res);
+    const request = req();
+    request.body.status = status;
+    await controller().setBackgroundCheck(request, res);
     expect(res.status).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith({
       success: true,
       backgroundCheck: expect.objectContaining({
-        status: 'cleared',
+        status,
         setBy: 'fictional-actor',
         setAt: expect.any(String),
       }),
@@ -146,6 +153,7 @@ it.each(['w9', 'direct_deposit_form', 'background_check'])(
 it('config controls background clearance for required and optional modes', () => {
   expect(backgroundCheckSatisfied('not_cleared', true)).toBe(false);
   expect(backgroundCheckSatisfied('cleared', true)).toBe(true);
+  expect(backgroundCheckSatisfied('rejected', true)).toBe(false);
   expect(backgroundCheckSatisfied('not_cleared', false)).toBe(true);
   expect(backgroundCheckSatisfied(undefined, false)).toBe(true);
 });

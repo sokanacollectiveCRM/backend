@@ -183,7 +183,7 @@ export class DoulaController {
   }
 
   /**
-   * Upload a document (background check, license, etc.)
+   * Upload a doula document
    * POST /api/doulas/documents
    */
   async uploadDocument(
@@ -500,10 +500,10 @@ export class DoulaController {
         return;
       }
       const status = req.body?.status;
-      if (!['not_cleared', 'cleared'].includes(status)) {
+      if (!['not_cleared', 'cleared', 'rejected'].includes(status)) {
         res
           .status(400)
-          .json({ error: 'Status must be not_cleared or cleared.' });
+          .json({ error: 'Status must be not_cleared, cleared, or rejected.' });
         return;
       }
       const result = await getPool().query(
@@ -842,17 +842,14 @@ export class DoulaController {
       if (typeof req.body?.document_type === 'string') {
         if (
           [
-            'background_check',
             'siu_med_certificate',
             'impact_approval_letter',
             'liability_insurance_certificate',
           ].includes(req.body.document_type)
         ) {
-          res
-            .status(400)
-            .json({
-              error: 'Upload a new file to change to this document type.',
-            });
+          res.status(400).json({
+            error: 'Upload a new file to change to this document type.',
+          });
           return;
         }
         const typeRejection = doulaDocumentUploadRejection(
