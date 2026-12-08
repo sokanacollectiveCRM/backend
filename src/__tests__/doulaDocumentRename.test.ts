@@ -219,7 +219,7 @@ describe('DoulaController.renameDocument', () => {
     });
   });
 
-  it('requires a new file for a background check', async () => {
+  it('rejects changing an uploaded file to a background check', async () => {
     const updateDocumentMetadata = jest.fn();
     const controller = buildController({
       getDocumentById: jest.fn(),
@@ -236,7 +236,7 @@ describe('DoulaController.renameDocument', () => {
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith({
-      error: expect.stringMatching(/upload a new file/i),
+      error: 'HR/payroll records the background check outcome.',
     });
     expect(updateDocumentMetadata).not.toHaveBeenCalled();
   });
